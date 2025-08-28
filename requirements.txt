@@ -1,0 +1,34 @@
+# Core FastAPI and ASR dependencies
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+websockets>=12.0
+
+# Audio processing - optimized versions
+numpy==1.26.4  # Fixed version for compatibility
+webrtcvad>=2.0.10
+soundfile>=0.12.1
+
+# Whisper backend
+faster-whisper>=0.10.0
+
+# NeMo backend
+nemo-toolkit>=2.4.0
+lightning>=2.5.0
+wget>=3.2
+lhotse>=1.30.0
+webdataset>=1.0.0
+pyannote.core>=5.0.0
+pyannote.metrics>=3.2.0
+editdistance>=0.8.0
+onnx>=1.18.0
+ruamel.yaml>=0.18.0
+text-unidecode>=1.3
+
+# PyTorch - optimized for performance
+torch>=2.1.0
+torchaudio>=2.1.0
+
+# Performance optimizations
+orjson>=3.9.0  # Faster JSON processing
+python-multipart>=0.0.6  # For file uploads
+httptools>=0.6.0  # Faster HTTP parser 

@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Integrated ASR & Face Analysis</title>
+    <style>
+        :root{
+            --bg1:#0f172a; /* slate-900 */
+            --bg2:#1e293b; /* slate-800 */
+            --accent1:#7c3aed; /* violet-600 */
+            --accent2:#22d3ee; /* cyan-400 */
+            --accent3:#a78bfa; /* violet-300 */
+            --text:#e2e8f0; /* slate-200 */
+            --muted:#94a3b8; /* slate-400 */
+            --success:#22c55e; /* green-500 */
+            --warn:#f59e0b; /* amber-500 */
+            --error:#ef4444; /* red-500 */
+        }
+        body {
+            font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 24px;
+            min-height: 100vh;
+            color: var(--text);
+            background: radial-gradient(1000px 600px at 10% 10%, rgba(124,58,237,.25), transparent 40%),
+                        radial-gradient(1000px 600px at 90% 10%, rgba(34,211,238,.2), transparent 40%),
+                        linear-gradient(135deg, var(--bg1), var(--bg2));
+            background-size: 200% 200%;
+            animation: gradientShift 14s ease infinite;
+        }
+        @keyframes gradientShift { 0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%} }
+        
+        .container { 
+            background: rgba(2,6,23,.6); 
+            backdrop-filter: blur(6px); 
+            border: 1px solid rgba(148,163,184,.15); 
+            border-radius: 16px; 
+            padding: 28px; 
+            box-shadow: 0 20px 40px rgba(0,0,0,.35); 
+        }
+        
+        h1 { 
+            text-align: center; 
+            color: var(--text); 
+            margin-bottom: 8px; 
+            font-size: 2.1em; 
+        }
+        
+        .subtitle { 
+            text-align:center; 
+            color: var(--muted); 
+            margin-bottom: 20px; 
+        }
+        
+        .main-grid { 
+            display: grid; 
+            grid-template-columns: 1fr 1fr; 
+            gap: 24px; 
+            margin-bottom: 24px;
+        }
+        
+        .left-panel, .right-panel { 
+            background: rgba(2,6,23,.5); 
+            border: 1px solid rgba(148,163,184,.15); 
+            border-radius: 14px; 
+            padding: 20px; 
+        }
+        
+        .panel h3 { 
+            margin: 0 0 16px; 
+            color: var(--text); 
+            font-size: 1.2em;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .status { 
+            padding: 10px 14px; 
+            border-radius: 999px; 
+            display:inline-flex; 
+            align-items:center; 
+            gap:10px; 
+            font-weight:600; 
+            border:1px solid rgba(148,163,184,.2); 
+            background: rgba(2,6,23,.4); 
+            margin-bottom: 16px;
+        }
+        
+        .ws-dot { 
+            width: 10px; 
+            height: 10px; 
+            border-radius: 50%; 
+            box-shadow: 0 0 10px currentColor; 
+        }
+        
+        .connecting { color: var(--warn); }
+        .connected { color: var(--success); }
+        .disconnected { color: var(--error); }
+        
+        .mic-wrapper { 
+            position: relative; 
+            width: 180px; 
+            height: 180px; 
+            display:grid; 
+            place-items:center; 
+            margin: 0 auto 20px;
+        }
+        
+        .ring { 
+            position:absolute; 
+            border-radius:50%; 
+            border:2px solid rgba(167,139,250,.35); 
+            inset: 10px; 
+            animation: ringPulse 2.4s ease-out infinite; 
+        }
+        
+        .ring:nth-child(1){ animation-delay: 0s; }
+        .ring:nth-child(2){ inset: 0px; animation-delay: .6s; border-color: rgba(34,211,238,.35); }
+        .ring:nth-child(3){ inset: 20px; animation-delay: 1.2s; border-color: rgba(124,58,237,.35); }
+        
+        @keyframes ringPulse{ 
+            0%{ transform:scale(0.9); opacity:.5;} 
+            70%{opacity:.15;} 
+            100%{ transform:scale(1.15); opacity:0; } 
+        }
+        
+        .mic-button {
+            width: 120px; 
+            height: 120px; 
+            border-radius: 50%; 
+            border:none; 
+            cursor:pointer; 
+            color: white; 
+            font-size: 28px;
+            background: conic-gradient(from 180deg, var(--accent1), var(--accent2), var(--accent1));
+            box-shadow: 0 10px 30px rgba(124,58,237,.35), 0 0 0 2px rgba(167,139,250,.25) inset;
+            transition: transform .2s ease, box-shadow .2s ease; 
+            position:relative; 
+            overflow:hidden;
+        }
+        
+        .mic-button:hover { 
+            transform: translateY(-2px) scale(1.02); 
+            box-shadow: 0 14px 34px rgba(124,58,237,.45), 0 0 0 3px rgba(167,139,250,.35) inset; 
+        }
+        
+        .mic-button.recording { 
+            background: conic-gradient(from 180deg, #ef4444, #f59e0b, #ef4444); 
+        }
+        
+        .mic-glow { 
+            position:absolute; 
+            inset:-6px; 
+            border-radius:50%; 
+            background: radial-gradient(circle, rgba(167,139,250,.25), transparent 65%); 
+            opacity:0; 
+            transition: opacity .2s; 
+        }
+        
+        .mic-button.recording .mic-glow { opacity: 1; }
+        
+        .level-bubble{ 
+            position:absolute; 
+            width:160px; 
+            height:160px; 
+            border-radius:50%; 
+            pointer-events:none; 
+            mix-blend-mode: screen; 
+            filter: blur(16px); 
+            opacity:.55; 
+            transition: transform .08s linear; 
+            background: radial-gradient(circle at 50% 40%, rgba(34,211,238,.45), rgba(124,58,237,.35) 60%, transparent 70%); 
+        }
+        
+        .transcript { 
+            min-height: 200px; 
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .partial { 
+            color: var(--muted); 
+            font-style: italic; 
+            margin-bottom: 8px;
+        }
+        
+        .final { 
+            color: var(--text); 
+            font-weight: 600; 
+            margin-bottom: 8px;
+            padding: 8px;
+            background: rgba(34,197,94,0.1);
+            border-radius: 8px;
+            border-left: 3px solid var(--success);
+        }
+        
+        .waveform { 
+            width:100%; 
+            height:80px; 
+            border-radius:12px; 
+            background: linear-gradient(180deg, rgba(30,41,59,.9), rgba(15,23,42,.9)); 
+            border: 1px solid rgba(148,163,184,.12); 
+            margin-top: 10px; 
+        }
+        
+        .camera-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto 20px;
+        }
+        
+        .camera-feed {
+            width: 100%;
+            height: 300px;
+            border-radius: 12px;
+            background: linear-gradient(45deg, var(--bg2), var(--bg1));
+            border: 2px solid rgba(148,163,184,.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--muted);
+            font-size: 14px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .camera-feed::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(circle at 30% 30%, rgba(124,58,237,0.1), transparent 50%),
+                        radial-gradient(circle at 70% 70%, rgba(34,211,238,0.1), transparent 50%);
+            pointer-events: none;
+        }
+        
+        .camera-feed video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 10px;
+        }
+        
+        .camera-status {
+            text-align: center;
+            padding: 20px;
+            z-index: 1;
+            position: relative;
+        }
+        
+        .camera-status-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+            display: block;
+        }
+        
+        .camera-status-title {
+            color: var(--success);
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 18px;
+        }
+        
+        .camera-status-subtitle {
+            color: var(--muted);
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+        
+        .camera-status-note {
+            color: var(--muted);
+            font-size: 12px;
+            margin-top: 8px;
+            opacity: 0.8;
+        }
+        
+        .camera-controls {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            margin-bottom: 16px;
+        }
+        
+        .camera-btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 8px;
+            background: var(--accent1);
+            color: white;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+        
+        .camera-btn:hover {
+            background: var(--accent3);
+            transform: translateY(-1px);
+        }
+        
+        .camera-btn:disabled {
+            background: var(--muted);
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .face-analysis {
+            background: rgba(2,6,23,.3);
+            border-radius: 10px;
+            padding: 16px;
+            margin-top: 16px;
+        }
+        
+        .emotion-display {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        
+        .emotion-icon {
+            font-size: 24px;
+            width: 40px;
+            text-align: center;
+        }
+        
+        .emotion-text {
+            flex: 1;
+        }
+        
+        .emotion-label {
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 4px;
+        }
+        
+        .emotion-confidence {
+            color: var(--muted);
+            font-size: 14px;
+        }
+        
+        .engagement-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(148,163,184,.2);
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 8px 0;
+        }
+        
+        .engagement-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--error), var(--warn), var(--success));
+            transition: width 0.3s ease;
+        }
+        
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 16px;
+        }
+        
+        .metric-item {
+            text-align: center;
+            padding: 8px;
+            background: rgba(2,6,23,.4);
+            border-radius: 8px;
+            border: 1px solid rgba(148,163,184,.1);
+        }
+        
+        .metric-value {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--accent2);
+        }
+        
+        .metric-label {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+        
+        .live-data {
+            background: rgba(2,6,23,.4);
+            border-radius: 10px;
+            padding: 16px;
+            margin-top: 16px;
+            border: 1px solid rgba(148,163,184,.1);
+        }
+        
+        .live-data h4 {
+            margin: 0 0 12px;
+            color: var(--accent2);
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .json-display {
+            background: rgba(0,0,0,.3);
+            border-radius: 6px;
+            padding: 12px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: var(--text);
+            max-height: 200px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+        
+        @media (max-width: 768px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .container {
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤🎭 Integrated ASR & Face Analysis</h1>
+        <div class="subtitle">Real-time speech recognition with live face emotion analysis</div>
+        
+        <div class="status" id="status">
+            <span class="ws-dot">●</span>
+            <span id="statusText">WebSocket: Connecting...</span>
+        </div>
+        
+        <div class="main-grid">
+            <!-- Left Panel - ASR -->
+            <div class="left-panel">
+                <h3>🎤 Speech Recognition</h3>
+                
+                <div class="mic-wrapper">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="level-bubble" id="levelBubble"></div>
+                    <button id="micButton" class="mic-button" onclick="toggleMicrophone()">
+                        <div class="mic-glow"></div>
+                        🎤
+                    </button>
+                </div>
+                
+                <div class="transcript">
+                    <div id="transcriptContent"></div>
+                    <canvas id="waveform" class="waveform"></canvas>
+                </div>
+            </div>
+            
+            <!-- Right Panel - Face Analysis -->
+            <div class="right-panel">
+                <h3>📷 Face Analysis</h3>
+                
+                <div class="camera-container">
+                    <div class="camera-feed" id="cameraFeed">
+                        <div class="camera-status">
+                            <span class="camera-status-icon">📷</span>
+                            <div class="camera-status-title">Camera Ready</div>
+                            <div class="camera-status-subtitle">Click "Start Camera" to begin</div>
+                            <div class="camera-status-note">Live video feed with face analysis</div>
+                        </div>
+                    </div>
+                    
+                    <div class="camera-controls">
+                        <button id="startCameraBtn" class="camera-btn" onclick="startCamera()">Start Camera</button>
+                        <button id="stopCameraBtn" class="camera-btn" onclick="stopCamera()" disabled>Stop Camera</button>
+                    </div>
+                    
+                    <div style="text-align: center; margin-top: 8px;">
+                        <small style="color: var(--muted); font-size: 11px;">
+                            ℹ️ Frontend captures video, backend analyzes frames for face detection
+                        </small>
+                    </div>
+                </div>
+                
+                <div class="face-analysis" id="faceAnalysis">
+                    <div class="emotion-display">
+                        <div class="emotion-icon" id="emotionIcon">😐</div>
+                        <div class="emotion-text">
+                            <div class="emotion-label" id="emotionLabel">Neutral</div>
+                            <div class="emotion-confidence" id="emotionConfidence">Confidence: 0%</div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                            <span style="font-size: 12px; color: var(--muted);">Engagement</span>
+                            <span style="font-size: 12px; color: var(--muted);" id="engagementValue">0%</span>
+                        </div>
+                        <div class="engagement-bar">
+                            <div class="engagement-fill" id="engagementFill" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="metrics-grid">
+                        <div class="metric-item">
+                            <div class="metric-value" id="qualityValue">-</div>
+                            <div class="metric-label">Quality</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-value" id="drowsyValue">-</div>
+                            <div class="metric-label">Drowsy</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Live Data Display -->
+        <div class="live-data">
+            <h4>📊 Live JSON Data Stream</h4>
+            <div class="json-display" id="jsonDisplay">Waiting for data...</div>
+        </div>
+    </div>
+
+    <script>
+        let websocket = null;
+        let audioContext = null;
+        let analyser = null;
+        let sourceNode = null;
+        let processor = null;
+        let isRecording = false;
+        let reconnectAttempts = 0;
+        let reconnectTimer = null;
+        let heartbeatTimer = null;
+        
+        // Camera variables
+        let isCameraActive = false;
+        let cameraStream = null;
+        let videoElement = null;
+        
+        // Face analysis data
+        let currentFaceData = {
+            emotion: 'neutral',
+            confidence: 0,
+            engagement: 0,
+            quality: 'poor',
+            drowsy: false
+        };
+
+        function connectWebSocket() {
+            if (websocket && (websocket.readyState === WebSocket.OPEN || websocket.readyState === WebSocket.CONNECTING)) return;
+            
+            updateStatus('connecting', 'WebSocket: Connecting...');
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/integrated`;
+            
+            try { 
+                websocket = new WebSocket(wsUrl); 
+            } catch (e) { 
+                scheduleReconnect(); 
+                return; 
+            }
+            
+            websocket.onopen = function() {
+                reconnectAttempts = 0;
+                updateStatus('connected', 'WebSocket: Connected');
+                try { 
+                    websocket.send(JSON.stringify({ 
+                        type: 'config', 
+                        sampleRate: audioContext ? audioContext.sampleRate : 44100 
+                    })); 
+                } catch(e){}
+                startHeartbeat();
+            };
+            
+            websocket.onmessage = function(event){ 
+                try{ 
+                    const msg = JSON.parse(event.data); 
+                    handleIntegratedMessage(msg);
+                } catch(e){
+                    console.error('Error parsing message:', e);
+                }
+            };
+            
+            websocket.onclose = function(){ 
+                updateStatus('disconnected', 'WebSocket: Disconnected'); 
+                stopHeartbeat(); 
+                if (isRecording) stopRecording(); 
+                scheduleReconnect(); 
+            };
+            
+            websocket.onerror = function(){ 
+                updateStatus('disconnected', 'WebSocket: Error'); 
+            };
+        }
+        
+        function scheduleReconnect(){ 
+            if (reconnectTimer) return; 
+            const d = Math.min(30000, 1000 * Math.pow(2, reconnectAttempts++)); 
+            reconnectTimer=setTimeout(()=>{ 
+                reconnectTimer=null; 
+                connectWebSocket(); 
+            }, d); 
+        }
+        
+        function startHeartbeat(){ 
+            stopHeartbeat(); 
+            heartbeatTimer=setInterval(()=>{ 
+                try{ 
+                    if (websocket && websocket.readyState===WebSocket.OPEN){ 
+                        websocket.send(JSON.stringify({type:'ping', t:Date.now()})); 
+                    } 
+                } catch(e){} 
+            },15000);
+        } 
+        
+        function stopHeartbeat(){ 
+            if (heartbeatTimer){ 
+                clearInterval(heartbeatTimer); 
+                heartbeatTimer=null; 
+            } 
+        }
+        
+        function updateStatus(cls, text){ 
+            const s=document.getElementById('status'); 
+            const t=document.getElementById('statusText'); 
+            s.className = `status ${cls}`; 
+            t.textContent = ' ' + text; 
+        }
+
+        async function toggleMicrophone(){ 
+            if(isRecording) stopRecording(); 
+            else startRecording(); 
+        }
+        
+        async function startRecording(){
+            try{
+                if (!websocket || websocket.readyState !== WebSocket.OPEN) { 
+                    connectWebSocket(); 
+                    await waitForOpen(5000); 
+                }
+                
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                window.audioContextSampleRate = audioContext.sampleRate;
+                sourceNode = audioContext.createMediaStreamSource(stream);
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 1024;
+                sourceNode.connect(analyser);
+
+                try { 
+                    if(websocket && websocket.readyState===WebSocket.OPEN){ 
+                        websocket.send(JSON.stringify({ 
+                            type:'config', 
+                            sampleRate: audioContext.sampleRate 
+                        })); 
+                    } 
+                } catch(e){}
+
+                processor = audioContext.createScriptProcessor(2048,1,1);
+                processor.onaudioprocess = function(e){ 
+                    if(websocket && websocket.readyState===WebSocket.OPEN){ 
+                        const input=e.inputBuffer.getChannelData(0); 
+                        const pcm=new Int16Array(input.length); 
+                        for(let i=0;i<input.length;i++){ 
+                            pcm[i]=Math.max(-32768, Math.min(32767, input[i]*32767)); 
+                        } 
+                        websocket.send(pcm.buffer);
+                    } 
+                };
+                sourceNode.connect(processor); 
+                processor.connect(audioContext.destination);
+
+                isRecording = true; 
+                document.getElementById('micButton').classList.add('recording'); 
+                animateLevel(); 
+                drawWaveform();
+            } catch(err){ 
+                alert('Microphone error: '+err.message); 
+            }
+        }
+        
+        function stopRecording(){ 
+            try{ 
+                if(processor) processor.disconnect(); 
+                if(sourceNode) sourceNode.disconnect(); 
+                if(audioContext) audioContext.close(); 
+            } catch(e){} 
+            analyser=null; 
+            sourceNode=null; 
+            processor=null; 
+            audioContext=null; 
+            isRecording=false; 
+            document.getElementById('micButton').classList.remove('recording'); 
+        }
+        
+        function waitForOpen(ms){ 
+            return new Promise((res,rej)=>{ 
+                const s=Date.now(); 
+                (function chk(){ 
+                    if(websocket && websocket.readyState===WebSocket.OPEN) return res(); 
+                    if(Date.now()-s>ms) return rej(new Error('WS timeout')); 
+                    setTimeout(chk,100); 
+                })(); 
+            }); 
+        }
+
+        // Camera functions
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        width: { ideal: 640 }, 
+                        height: { ideal: 480 },
+                        facingMode: 'user'
+                    } 
+                });
+                
+                cameraStream = stream;
+                videoElement = document.createElement('video');
+                videoElement.autoplay = true;
+                videoElement.muted = true;
+                videoElement.playsInline = true;
+                
+                const cameraFeed = document.getElementById('cameraFeed');
+                cameraFeed.innerHTML = '';
+                cameraFeed.appendChild(videoElement);
+                
+                videoElement.srcObject = stream;
+                
+                // Wait for video to be ready
+                videoElement.onloadedmetadata = () => {
+                    isCameraActive = true;
+                    document.getElementById('startCameraBtn').disabled = true;
+                    document.getElementById('stopCameraBtn').disabled = false;
+                    
+                    // Start sending frames to backend for analysis
+                    startFrameCapture();
+                    
+                    // Start face analysis simulation (in real app, this would come from backend)
+                    startFaceAnalysisSimulation();
+                };
+                
+            } catch (err) {
+                alert('Camera error: ' + err.message);
+            }
+        }
+        
+        function stopCamera() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            
+            if (videoElement) {
+                videoElement.srcObject = null;
+                videoElement = null;
+            }
+            
+            const cameraFeed = document.getElementById('cameraFeed');
+            cameraFeed.innerHTML = '<div class="camera-status"><span class="camera-status-icon">📷</span><div class="camera-status-title">Camera Stopped</div><div class="camera-status-subtitle">Click "Start Camera" to resume</div><div class="camera-status-note">Video feed and analysis paused</div></div>';
+            
+            isCameraActive = false;
+            document.getElementById('startCameraBtn').disabled = false;
+            document.getElementById('stopCameraBtn').disabled = true;
+            
+            // Stop frame capture
+            stopFrameCapture();
+            
+            // Stop face analysis simulation
+            stopFaceAnalysisSimulation();
+        }
+        
+        // Frame capture for backend analysis
+        let frameCaptureInterval = null;
+        let canvas = null;
+        let ctx = null;
+        
+        function startFrameCapture() {
+            if (frameCaptureInterval) return;
+            
+            // Create canvas for frame capture
+            canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 480;
+            ctx = canvas.getContext('2d');
+            
+            frameCaptureInterval = setInterval(() => {
+                if (videoElement && isCameraActive) {
+                    // Draw current video frame to canvas
+                    ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
+                    
+                    // Convert to base64 for sending to backend
+                    const frameData = canvas.toDataURL('image/jpeg', 0.8);
+                    
+                    // Send frame to backend for analysis (if WebSocket is connected)
+                    if (websocket && websocket.readyState === WebSocket.OPEN) {
+                        try {
+                            websocket.send(JSON.stringify({
+                                type: 'camera_frame',
+                                frame_data: frameData,
+                                timestamp: Date.now()
+                            }));
+                        } catch (e) {
+                            console.log('Failed to send frame:', e);
+                        }
+                    }
+                }
+            }, 100); // 10 FPS for analysis
+        }
+        
+        function stopFrameCapture() {
+            if (frameCaptureInterval) {
+                clearInterval(frameCaptureInterval);
+                frameCaptureInterval = null;
+            }
+            if (canvas) {
+                canvas = null;
+                ctx = null;
+            }
+        }
+        
+        // Face analysis simulation (for demo purposes)
+        let faceAnalysisInterval = null;
+        
+        function startFaceAnalysisSimulation() {
+            if (faceAnalysisInterval) return;
+            
+            faceAnalysisInterval = setInterval(() => {
+                // Show waiting for backend data when camera is active
+                if (isCameraActive) {
+                    // This will be replaced by real backend data
+                    // For now, show neutral state
+                    updateFaceAnalysisDisplay({
+                        emotion: 'neutral',
+                        confidence: 0.0,
+                        engagement: 0.0,
+                        quality: 'waiting',
+                        drowsy: false
+                    });
+                }
+            }, 2000); // Check every 2 seconds
+        }
+        
+        function stopFaceAnalysisSimulation() {
+            if (faceAnalysisInterval) {
+                clearInterval(faceAnalysisInterval);
+                faceAnalysisInterval = null;
+            }
+        }
+        
+        function updateFaceAnalysisDisplay(data) {
+            currentFaceData = data;
+            
+            // Update emotion display
+            const emotionIcon = document.getElementById('emotionIcon');
+            const emotionLabel = document.getElementById('emotionLabel');
+            const emotionConfidence = document.getElementById('emotionConfidence');
+            
+            if (data.confidence === 0) {
+                emotionIcon.textContent = '⏳';
+                emotionLabel.textContent = 'Waiting...';
+                emotionConfidence.textContent = 'Analyzing camera feed';
+            } else {
+                const emotionIcons = {
+                    'happy': '😊',
+                    'sad': '😢',
+                    'angry': '😠',
+                    'surprise': '😲',
+                    'neutral': '😐',
+                    'disgust': '🤢',
+                    'fear': '😨'
+                };
+                
+                emotionIcon.textContent = emotionIcons[data.emotion] || '😐';
+                emotionLabel.textContent = data.emotion.charAt(0).toUpperCase() + data.emotion.slice(1);
+                emotionConfidence.textContent = `Confidence: ${Math.round(data.confidence * 100)}%`;
+            }
+            
+            // Update engagement bar
+            const engagementFill = document.getElementById('engagementFill');
+            const engagementValue = document.getElementById('engagementValue');
+            if (data.engagement === 0) {
+                engagementFill.style.width = '0%';
+                engagementValue.textContent = 'Waiting...';
+            } else {
+                engagementFill.style.width = `${data.engagement * 100}%`;
+                engagementValue.textContent = `${Math.round(data.engagement * 100)}%`;
+            }
+            
+            // Update metrics
+            const qualityValue = document.getElementById('qualityValue');
+            if (data.quality === 'waiting') {
+                qualityValue.textContent = '⏳';
+                qualityValue.title = 'Waiting for analysis';
+            } else {
+                qualityValue.textContent = data.quality.charAt(0).toUpperCase();
+                qualityValue.title = data.quality;
+            }
+            document.getElementById('drowsyValue').textContent = data.drowsy ? 'Yes' : 'No';
+        }
+
+        // Audio-reactive mic wave bubble
+        function animateLevel(){ 
+            const bubble=document.getElementById('levelBubble'); 
+            if(!bubble) return; 
+            const loop=()=>{ 
+                if(analyser){ 
+                    const arr=new Uint8Array(analyser.frequencyBinCount); 
+                    analyser.getByteFrequencyData(arr); 
+                    const avg=arr.reduce((a,b)=>a+b,0)/arr.length; 
+                    const scale=1 + Math.min(0.35, (avg/255)*0.35); 
+                    bubble.style.transform = `scale(${scale})`; 
+                } 
+                if(isRecording) requestAnimationFrame(loop); 
+            }; 
+            requestAnimationFrame(loop); 
+        }
+
+        // Waveform canvas
+        function drawWaveform(){ 
+            const canvas=document.getElementById('waveform'); 
+            const ctx=canvas.getContext('2d'); 
+            const dpr=window.devicePixelRatio||1; 
+            const rect=canvas.getBoundingClientRect(); 
+            canvas.width=rect.width*dpr; 
+            canvas.height=rect.height*dpr; 
+            ctx.scale(dpr,dpr); 
+            (function loop(){ 
+                ctx.clearRect(0,0,rect.width,rect.height); 
+                const grd=ctx.createLinearGradient(0,0,rect.width,0); 
+                grd.addColorStop(0,'#22d3ee'); 
+                grd.addColorStop(1,'#a78bfa'); 
+                ctx.strokeStyle=grd; 
+                ctx.lineWidth=2; 
+                ctx.beginPath(); 
+                if(analyser){ 
+                    const buffer=new Uint8Array(analyser.fftSize); 
+                    analyser.getByteTimeDomainData(buffer); 
+                    const slice=rect.width/buffer.length; 
+                    let x=0; 
+                    for(let i=0;i<buffer.length;i++){ 
+                        const v=buffer[i]/128.0; 
+                        const y=(v*rect.height)/2; 
+                        if(i===0) ctx.moveTo(x,y); 
+                        else ctx.lineTo(x,y); 
+                        x+=slice; 
+                    } 
+                } 
+                ctx.stroke(); 
+                if(isRecording) requestAnimationFrame(loop); 
+            })(); 
+        }
+
+        function handleIntegratedMessage(m) {
+            // Handle ASR messages
+            if (m.type === 'asr_partial') {
+                const area = document.getElementById('transcriptContent');
+                let p = document.getElementById('partial-result');
+                if (!p) {
+                    p = document.createElement('div');
+                    p.id = 'partial-result';
+                    p.className = 'partial';
+                    area.appendChild(p);
+                }
+                p.textContent = m.asr_data.text + '...';
+            } else if (m.type === 'asr_final') {
+                const area = document.getElementById('transcriptContent');
+                const p = document.getElementById('partial-result');
+                if (p) p.remove();
+                const f = document.createElement('div');
+                f.className = 'final';
+                f.textContent = m.asr_data.text;
+                area.appendChild(f);
+                area.scrollTop = area.scrollHeight;
+            }
+            
+            // Handle face analysis messages
+            if (m.type === 'face_analysis' && m.face_data) {
+                updateFaceAnalysisDisplay(m.face_data);
+            }
+            
+            // Update live JSON display
+            updateLiveJsonDisplay(m);
+        }
+        
+        function updateLiveJsonDisplay(message) {
+            const jsonDisplay = document.getElementById('jsonDisplay');
+            const timestamp = new Date().toLocaleTimeString();
+            
+            // Create a formatted display of the latest message
+            const displayData = {
+                timestamp: timestamp,
+                message_type: message.type,
+                data: message
+            };
+            
+            jsonDisplay.textContent = JSON.stringify(displayData, null, 2);
+        }
+
+        document.addEventListener('DOMContentLoaded', ()=>{
+            connectWebSocket();
+        });
+    </script>
+</body>
+</html> 

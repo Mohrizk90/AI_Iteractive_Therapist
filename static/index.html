@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASR Service Demo</title>
+    <style>
+        :root{
+            --bg1:#0f172a; /* slate-900 */
+            --bg2:#1e293b; /* slate-800 */
+            --accent1:#7c3aed; /* violet-600 */
+            --accent2:#22d3ee; /* cyan-400 */
+            --accent3:#a78bfa; /* violet-300 */
+            --text:#e2e8f0; /* slate-200 */
+            --muted:#94a3b8; /* slate-400 */
+            --success:#22c55e; /* green-500 */
+            --warn:#f59e0b; /* amber-500 */
+            --error:#ef4444; /* red-500 */
+        }
+        body {
+            font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 24px;
+            min-height: 100vh;
+            color: var(--text);
+            background: radial-gradient(1000px 600px at 10% 10%, rgba(124,58,237,.25), transparent 40%),
+                        radial-gradient(1000px 600px at 90% 10%, rgba(34,211,238,.2), transparent 40%),
+                        linear-gradient(135deg, var(--bg1), var(--bg2));
+            background-size: 200% 200%;
+            animation: gradientShift 14s ease infinite;
+        }
+        @keyframes gradientShift { 0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%} }
+        .container { background: rgba(2,6,23,.6); backdrop-filter: blur(6px); border: 1px solid rgba(148,163,184,.15); border-radius: 16px; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,.35); }
+        h1 { text-align: center; color: var(--text); margin-bottom: 8px; font-size: 2.1em; }
+        .subtitle { text-align:center; color: var(--muted); margin-bottom: 20px; }
+        .grid { display:flex; gap: 20px; align-items: center; justify-content:center; flex-wrap: wrap; }
+        .left { flex: 0 0 280px; display:flex; flex-direction:column; align-items:center; gap: 14px; }
+        .right { flex: 1 1 420px; }
+        
+        .status { padding: 10px 14px; border-radius: 999px; display:inline-flex; align-items:center; gap:10px; font-weight:600; border:1px solid rgba(148,163,184,.2); background: rgba(2,6,23,.4); }
+        .ws-dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
+        .connecting { color: var(--warn); }
+        .connected { color: var(--success); }
+        .disconnected { color: var(--error); }
+        
+        .mic-wrapper { position: relative; width: 180px; height: 180px; display:grid; place-items:center; }
+        .ring { position:absolute; border-radius:50%; border:2px solid rgba(167,139,250,.35); inset: 10px; animation: ringPulse 2.4s ease-out infinite; }
+        .ring:nth-child(1){ animation-delay: 0s; }
+        .ring:nth-child(2){ inset: 0px; animation-delay: .6s; border-color: rgba(34,211,238,.35); }
+        .ring:nth-child(3){ inset: 20px; animation-delay: 1.2s; border-color: rgba(124,58,237,.35); }
+        @keyframes ringPulse{ 0%{ transform:scale(0.9); opacity:.5;} 70%{opacity:.15;} 100%{ transform:scale(1.15); opacity:0; } }
+        
+        .mic-button {
+            width: 120px; height: 120px; border-radius: 50%; border:none; cursor:pointer; color: white; font-size: 28px;
+            background: conic-gradient(from 180deg, var(--accent1), var(--accent2), var(--accent1));
+            box-shadow: 0 10px 30px rgba(124,58,237,.35), 0 0 0 2px rgba(167,139,250,.25) inset;
+            transition: transform .2s ease, box-shadow .2s ease; position:relative; overflow:hidden;
+        }
+        .mic-button:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 14px 34px rgba(124,58,237,.45), 0 0 0 3px rgba(167,139,250,.35) inset; }
+        .mic-button.recording { background: conic-gradient(from 180deg, #ef4444, #f59e0b, #ef4444); }
+        .mic-glow { position:absolute; inset:-6px; border-radius:50%; background: radial-gradient(circle, rgba(167,139,250,.25), transparent 65%); opacity:0; transition: opacity .2s; }
+        .mic-button.recording .mic-glow { opacity: 1; }
+        
+        /* Audio-reactive wave around mic */
+        .level-bubble{ position:absolute; width:160px; height:160px; border-radius:50%; pointer-events:none; mix-blend-mode: screen; filter: blur(16px); opacity:.55; transition: transform .08s linear; background: radial-gradient(circle at 50% 40%, rgba(34,211,238,.45), rgba(124,58,237,.35) 60%, transparent 70%); }
+        
+        .panel { background: rgba(2,6,23,.5); border:1px solid rgba(148,163,184,.15); border-radius: 14px; padding: 16px; }
+        .panel h3 { margin: 0 0 8px; color: var(--text); }
+        .transcript { min-height: 220px; }
+        .partial { color: var(--muted); font-style: italic; }
+        .final { color: var(--text); font-weight: 600; }
+        
+        .waveform { width:100%; height:80px; border-radius:12px; background: linear-gradient(180deg, rgba(30,41,59,.9), rgba(15,23,42,.9)); border: 1px solid rgba(148,163,184,.12); margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 ASR Service</h1>
+        <div class="subtitle">Real-time speech recognition with animated UI</div>
+        <div class="panel" style="margin-bottom:16px; text-align:center;">
+            <span style="color:#94a3b8">Getting started:</span> Click the mic, allow microphone access, and start speaking. Watch partials update live and finals appear after brief silence.
+        </div>
+        
+        <div class="grid">
+            <div class="left">
+                <div id="status" class="status connecting"><span class="ws-dot">●</span><span id="statusText"> WebSocket: Connecting...</span></div>
+                <div class="mic-wrapper">
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="ring"></div>
+                    <div class="level-bubble" id="levelBubble"></div>
+                    <button id="micButton" class="mic-button" onclick="toggleMicrophone()">
+                        <div class="mic-glow"></div>
+                        🎤
+                    </button>
+                </div>
+            </div>
+            <div class="right">
+                <div class="panel transcript">
+                    <h3>Live Transcript</h3>
+                    <div id="transcriptContent"></div>
+                    <canvas id="waveform" class="waveform"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let websocket = null;
+        let audioContext = null;
+        let analyser = null;
+        let sourceNode = null;
+        let processor = null;
+        let isRecording = false;
+        let reconnectAttempts = 0;
+        let reconnectTimer = null;
+        let heartbeatTimer = null;
+
+        function connectWebSocket() {
+            if (websocket && (websocket.readyState === WebSocket.OPEN || websocket.readyState === WebSocket.CONNECTING)) return;
+            updateStatus('connecting', 'WebSocket: Connecting...');
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/stream`;
+            try { websocket = new WebSocket(wsUrl); } catch (e) { scheduleReconnect(); return; }
+            websocket.onopen = function() {
+                reconnectAttempts = 0;
+                updateStatus('connected', 'WebSocket: Connected');
+                try { websocket.send(JSON.stringify({ type: 'config', sampleRate: audioContext ? audioContext.sampleRate : 44100 })); } catch(e){}
+                startHeartbeat();
+            };
+            websocket.onmessage = function(event){ try{ const msg = JSON.parse(event.data); handleTranscriptionMessage(msg);}catch(e){} };
+            websocket.onclose = function(){ updateStatus('disconnected', 'WebSocket: Disconnected'); stopHeartbeat(); if (isRecording) stopRecording(); scheduleReconnect(); };
+            websocket.onerror = function(){ updateStatus('disconnected', 'WebSocket: Error'); };
+        }
+        function scheduleReconnect(){ if (reconnectTimer) return; const d = Math.min(30000, 1000 * Math.pow(2, reconnectAttempts++)); reconnectTimer=setTimeout(()=>{ reconnectTimer=null; connectWebSocket(); }, d); }
+        function startHeartbeat(){ stopHeartbeat(); heartbeatTimer=setInterval(()=>{ try{ if (websocket && websocket.readyState===WebSocket.OPEN){ websocket.send(JSON.stringify({type:'ping', t:Date.now()})); } }catch(e){} },15000);} 
+        function stopHeartbeat(){ if (heartbeatTimer){ clearInterval(heartbeatTimer); heartbeatTimer=null; } }
+        function updateStatus(cls, text){ const s=document.getElementById('status'); const t=document.getElementById('statusText'); s.className = `status ${cls}`; t.textContent = ' ' + text; }
+
+        async function toggleMicrophone(){ if(isRecording) stopRecording(); else startRecording(); }
+        async function startRecording(){
+            try{
+                if (!websocket || websocket.readyState !== WebSocket.OPEN) { connectWebSocket(); await waitForOpen(5000); }
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                window.audioContextSampleRate = audioContext.sampleRate;
+                sourceNode = audioContext.createMediaStreamSource(stream);
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 1024;
+                sourceNode.connect(analyser);
+
+                try { if(websocket && websocket.readyState===WebSocket.OPEN){ websocket.send(JSON.stringify({ type:'config', sampleRate: audioContext.sampleRate })); } } catch(e){}
+
+                processor = audioContext.createScriptProcessor(2048,1,1);
+                processor.onaudioprocess = function(e){ if(websocket && websocket.readyState===WebSocket.OPEN){ const input=e.inputBuffer.getChannelData(0); const pcm=new Int16Array(input.length); for(let i=0;i<input.length;i++){ pcm[i]=Math.max(-32768, Math.min(32767, input[i]*32767)); } websocket.send(pcm.buffer);} };
+                sourceNode.connect(processor); processor.connect(audioContext.destination);
+
+                isRecording = true; document.getElementById('micButton').classList.add('recording'); animateLevel(); drawWaveform();
+            }catch(err){ alert('Microphone error: '+err.message); }
+        }
+        function stopRecording(){ try{ if(processor) processor.disconnect(); if(sourceNode) sourceNode.disconnect(); if(audioContext) audioContext.close(); }catch(e){} analyser=null; sourceNode=null; processor=null; audioContext=null; isRecording=false; document.getElementById('micButton').classList.remove('recording'); }
+        function waitForOpen(ms){ return new Promise((res,rej)=>{ const s=Date.now(); (function chk(){ if(websocket && websocket.readyState===WebSocket.OPEN) return res(); if(Date.now()-s>ms) return rej(new Error('WS timeout')); setTimeout(chk,100); })(); }); }
+
+        // Audio-reactive mic wave bubble
+        function animateLevel(){ const bubble=document.getElementById('levelBubble'); if(!bubble) return; const loop=()=>{ if(analyser){ const arr=new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(arr); const avg=arr.reduce((a,b)=>a+b,0)/arr.length; const scale=1 + Math.min(0.35, (avg/255)*0.35); bubble.style.transform = `scale(${scale})`; } if(isRecording) requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+
+        // Waveform canvas
+        function drawWaveform(){ const canvas=document.getElementById('waveform'); const ctx=canvas.getContext('2d'); const dpr=window.devicePixelRatio||1; const rect=canvas.getBoundingClientRect(); canvas.width=rect.width*dpr; canvas.height=rect.height*dpr; ctx.scale(dpr,dpr); (function loop(){ ctx.clearRect(0,0,rect.width,rect.height); const grd=ctx.createLinearGradient(0,0,rect.width,0); grd.addColorStop(0,'#22d3ee'); grd.addColorStop(1,'#a78bfa'); ctx.strokeStyle=grd; ctx.lineWidth=2; ctx.beginPath(); if(analyser){ const buffer=new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(buffer); const slice=rect.width/buffer.length; let x=0; for(let i=0;i<buffer.length;i++){ const v=buffer[i]/128.0; const y=(v*rect.height)/2; if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); x+=slice; } } ctx.stroke(); if(isRecording) requestAnimationFrame(loop); })(); }
+
+        function handleTranscriptionMessage(m){ const area=document.getElementById('transcriptContent'); if(m.type==='partial'){ let p=document.getElementById('partial-result'); if(!p){ p=document.createElement('div'); p.id='partial-result'; p.className='partial'; area.appendChild(p);} p.textContent = m.text + '...'; } else if(m.type==='final'){ const p=document.getElementById('partial-result'); if(p) p.remove(); const f=document.createElement('div'); f.className='final'; f.textContent=m.text; area.appendChild(f); area.scrollTop=area.scrollHeight; } }
+
+        document.addEventListener('DOMContentLoaded', ()=>{ connectWebSocket(); });
+    </script>
+</body>
+</html> 
